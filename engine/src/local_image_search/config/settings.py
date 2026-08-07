@@ -27,12 +27,15 @@ class EngineSettings(BaseSettings):
     )
 
     env: str = "development"
+
     log_level: str = "INFO"
 
     data_dir: Path = Field(default_factory=get_default_data_dir)
 
     database_path: Path | None = None
+
     vector_index_path: Path | None = None
+
     thumbnail_dir: Path | None = None
 
     max_image_size_bytes: int = Field(
@@ -44,7 +47,10 @@ class EngineSettings(BaseSettings):
 
     follow_symlinks: bool = False
 
-    worker_count: int = Field(default=0, ge=0)
+    worker_count: int = Field(
+        default=0,
+        ge=0,
+    )
 
     max_decode_concurrency: int = Field(
         default=4,
@@ -52,9 +58,41 @@ class EngineSettings(BaseSettings):
         le=64,
     )
 
+    model_kind: str = "clip_vit_b32"
+
+    model_version: str = "clip-vit-base-patch32-quantized-v1"
+
+    model_dir: Path = Path("./resources/models/clip-vit-b32")
+
+    image_model_path: Path = Path("./resources/models/clip-vit-b32/vision_model_quantized.onnx")
+
+    text_model_path: Path = Path("./resources/models/clip-vit-b32/text_model_quantized.onnx")
+
+    tokenizer_path: Path = Path("./resources/models/clip-vit-b32/tokenizer.json")
+
+    embedding_dimensions: int = Field(
+        default=512,
+        gt=0,
+    )
+
+    runtime_provider: str = "auto"
+
+    model_quantized: bool = True
+
+    batch_size: int = Field(
+        default=32,
+        ge=1,
+        le=256,
+    )
+
+    vector_index_kind: str = "flat_ip"
+
     @field_validator("data_dir")
     @classmethod
-    def normalize_data_dir(cls, value: Path) -> Path:
+    def normalize_data_dir(
+        cls,
+        value: Path,
+    ) -> Path:
         return value.expanduser().resolve(strict=False)
 
     @field_validator(
@@ -72,12 +110,27 @@ class EngineSettings(BaseSettings):
 
         return value.expanduser().resolve(strict=False)
 
+    @field_validator(
+        "model_dir",
+        "image_model_path",
+        "text_model_path",
+        "tokenizer_path",
+    )
+    @classmethod
+    def normalize_model_path(
+        cls,
+        value: Path,
+    ) -> Path:
+        return value.expanduser().resolve(strict=False)
+
     @property
     def resolved_database_path(self) -> Path:
         return self.database_path or self.data_dir / "database.sqlite3"
 
     @property
-    def resolved_vector_index_path(self) -> Path:
+    def resolved_vector_index_path(
+        self,
+    ) -> Path:
         return self.vector_index_path or self.data_dir / "vectors.faiss"
 
     @property
@@ -85,10 +138,12 @@ class EngineSettings(BaseSettings):
         return self.thumbnail_dir or self.data_dir / "thumbnails"
 
     @property
-    def extension_set(self) -> frozenset[str]:
+    def extension_set(
+        self,
+    ) -> frozenset[str]:
         extensions = {
             value.strip().lower().lstrip(".")
-            for value in self.allowed_extensions.split(",")
+            for value in (self.allowed_extensions.split(","))
             if value.strip()
         }
 
@@ -104,7 +159,10 @@ class EngineSettings(BaseSettings):
 
         cpu_count = os.cpu_count() or 1
 
-        return max(1, min(cpu_count, 8))
+        return max(
+            1,
+            min(cpu_count, 8),
+        )
 
 
 @lru_cache(maxsize=1)
