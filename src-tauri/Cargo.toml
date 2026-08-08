@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Private local reverse image search desktop application"
 authors = ["Local Vision Search"]
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.84"
 
 [lib]
 name = "local_vision_search_lib"
@@ -36,6 +36,7 @@ tauri = {
 }
 
 tauri-plugin-dialog = "2"
+tauri-plugin-shell = "2"
 
 reqwest = {
     version = "0.12",
@@ -46,6 +47,11 @@ reqwest = {
     ]
 }
 
-dotenvy = "0.15"
-
 thiserror = "2"
+
+uuid = {
+    version = "1",
+    features = [
+        "v4"
+    ]
+}

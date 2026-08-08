@@ -25,6 +25,7 @@ from local_image_search.api.routes import (
     images_router,
     indexing_router,
     search_router,
+    system_router,
 )
 from local_image_search.api.state import (
     ApplicationState,
@@ -136,8 +137,6 @@ async def lifespan(
 
     print(f"API local: http://{settings.host}:{settings.port}")
 
-    print(f"LOCAL_SEARCH_API_TOKEN={api_token}")
-
     try:
         yield
 
@@ -169,6 +168,8 @@ def create_app() -> FastAPI:
     app.include_router(search_router)
 
     app.include_router(images_router)
+
+    app.include_router(system_router)
 
     return app
 

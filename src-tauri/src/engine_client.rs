@@ -1,21 +1,18 @@
-use reqwest::{Client, Method, StatusCode};
+use reqwest::{Client, Method, StatusCode, Url};
 
 use serde_json::Value;
 
-use std::env;
 use std::time::Duration;
 
 use thiserror::Error;
 
-const DEFAULT_ENGINE_URL: &str = "http://127.0.0.1:8765";
-
 #[derive(Debug, Error)]
 pub enum EngineClientError {
-    #[error("LOCAL_SEARCH_API_TOKEN no está configurado")]
-    MissingToken,
-
     #[error("No se pudo crear el cliente HTTP: {0}")]
     ClientBuild(String),
+
+    #[error("Endpoint local inválido: {0}")]
+    InvalidEndpoint(String),
 
     #[error("No se pudo contactar con el engine local: {0}")]
     Request(String),
@@ -35,36 +32,50 @@ pub struct EngineClient {
 }
 
 impl EngineClient {
-    pub fn from_environment() -> Result<Self, EngineClientError> {
-        let token =
-            env::var("LOCAL_SEARCH_API_TOKEN").map_err(|_| EngineClientError::MissingToken)?;
+    pub fn new(base_url: String, token: String) -> Result<Self, EngineClientError> {
+        let parsed = Url::parse(&base_url)
+            .map_err(|error| EngineClientError::InvalidEndpoint(error.to_string()))?;
+
+        if parsed.scheme() != "http" {
+            return Err(EngineClientError::InvalidEndpoint(
+                "Solo se permite HTTP local.".to_owned(),
+            ));
+        }
+
+        if parsed.host_str() != Some("127.0.0.1") {
+            return Err(EngineClientError::InvalidEndpoint(
+                "El engine debe utilizar 127.0.0.1.".to_owned(),
+            ));
+        }
+
+        if parsed.port().is_none() {
+            return Err(EngineClientError::InvalidEndpoint(
+                "El endpoint debe incluir puerto.".to_owned(),
+            ));
+        }
+
+        if !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.query().is_some()
+            || parsed.fragment().is_some()
+        {
+            return Err(EngineClientError::InvalidEndpoint(
+                "El endpoint contiene componentes no permitidos.".to_owned(),
+            ));
+        }
 
         let token = token.trim().to_owned();
 
         if token.is_empty() {
-            return Err(EngineClientError::MissingToken);
-        }
-
-        let host = env::var("LOCAL_SEARCH_HOST").unwrap_or_else(|_| "127.0.0.1".to_owned());
-
-        let port = env::var("LOCAL_SEARCH_PORT").unwrap_or_else(|_| "8765".to_owned());
-
-        let base_url = format!("http://{}:{}", host.trim(), port.trim(),);
-
-        Self::new(base_url, token)
-    }
-
-    pub fn new(base_url: String, token: String) -> Result<Self, EngineClientError> {
-        if !base_url.starts_with(DEFAULT_ENGINE_URL) {
-            return Err(EngineClientError::ClientBuild(format!(
-                "Endpoint local no permitido: {}",
-                base_url
-            )));
+            return Err(EngineClientError::ClientBuild(
+                "El token local está vacío.".to_owned(),
+            ));
         }
 
         let client = Client::builder()
-            .connect_timeout(Duration::from_secs(5))
+            .connect_timeout(Duration::from_secs(3))
             .timeout(Duration::from_secs(60))
+            .pool_idle_timeout(Duration::from_secs(60))
             .build()
             .map_err(|error| EngineClientError::ClientBuild(error.to_string()))?;
 
@@ -121,9 +132,9 @@ impl EngineClient {
     }
 
     fn build_url(&self, path: &str) -> Result<String, EngineClientError> {
-        if !path.starts_with('/') {
+        if !path.starts_with('/') || path.starts_with("//") {
             return Err(EngineClientError::Request(
-                "La ruta HTTP debe comenzar por /".to_owned(),
+                "Ruta HTTP local inválida.".to_owned(),
             ));
         }
 
