@@ -16,8 +16,8 @@ from .metadata_extractor import (
 )
 
 __all__ = [
-    "EmbeddingIndexer",
     "EmbeddingIndexSummary",
+    "EmbeddingIndexer",
     "ImageIngestionCoordinator",
     "ImageMetadataExtractor",
     "ImageScanner",

@@ -1,0 +1,135 @@
+.crop-selector {
+  display: grid;
+
+  gap: 14px;
+
+  margin-top: 18px;
+
+  padding: 16px;
+
+  border: 1px solid #252c35;
+
+  border-radius: 11px;
+
+  background: #0b0f14;
+}
+
+.crop-selector-heading {
+  display: flex;
+
+  align-items: flex-start;
+  justify-content: space-between;
+
+  gap: 20px;
+}
+
+.crop-selector-heading strong {
+  display: block;
+
+  color: #e3e7ec;
+
+  font-size: 0.9rem;
+}
+
+.crop-selector-heading span {
+  display: block;
+
+  margin-top: 4px;
+
+  color: #6e7a8b;
+
+  font-size: 0.76rem;
+}
+
+.crop-canvas {
+  position: relative;
+
+  width: fit-content;
+  max-width: 100%;
+  max-height: 520px;
+
+  margin: 0 auto;
+
+  overflow: hidden;
+
+  border: 1px solid #303844;
+
+  border-radius: 9px;
+
+  background: #05070a;
+
+  cursor: crosshair;
+  touch-action: none;
+
+  user-select: none;
+}
+
+.crop-canvas.disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.crop-canvas img {
+  display: block;
+
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 520px;
+
+  pointer-events: none;
+  user-select: none;
+}
+
+.crop-selection {
+  position: absolute;
+  z-index: 3;
+
+  border: 2px solid #f2f5f8;
+
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 55%);
+
+  pointer-events: none;
+}
+
+.crop-dim-background {
+  position: absolute;
+  z-index: 2;
+
+  background: rgb(0 0 0 / 58%);
+
+  pointer-events: none;
+}
+
+.crop-dim-top {
+  inset: 0 0 auto 0;
+}
+
+.crop-dim-bottom {
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.crop-dim-left {
+  left: 0;
+}
+
+.crop-dim-right {
+  right: 0;
+}
+
+.crop-details {
+  display: flex;
+
+  flex-wrap: wrap;
+  justify-content: space-between;
+
+  gap: 10px;
+
+  color: #6f7c8d;
+
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  font-size: 0.72rem;
+}

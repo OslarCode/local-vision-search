@@ -22,6 +22,7 @@ from local_image_search.api.jobs import (
 from local_image_search.api.routes import (
     folders_router,
     health_router,
+    images_router,
     indexing_router,
     search_router,
 )
@@ -104,7 +105,7 @@ async def lifespan(
 
     search_service = SearchService(
         embedding_engine=(embedding_engine),
-        vector_store=vector_store,
+        vector_store=(vector_store),
         image_repository=(image_repository),
         model_version=(settings.model_version),
     )
@@ -124,11 +125,11 @@ async def lifespan(
         image_repository=(image_repository),
         embedding_repository=(embedding_repository),
         embedding_engine=(embedding_engine),
-        vector_store=vector_store,
+        vector_store=(vector_store),
         ingestion_coordinator=(ingestion_coordinator),
         embedding_indexer=(embedding_indexer),
         search_service=(search_service),
-        job_manager=job_manager,
+        job_manager=(job_manager),
     )
 
     print("Local Vision Search Engine iniciado.")
@@ -148,7 +149,7 @@ async def lifespan(
 
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="Local Vision Search Engine",
+        title=("Local Vision Search Engine"),
         description=("API estrictamente local para indexación y búsqueda inversa de imágenes."),
         version=__version__,
         docs_url=None,
@@ -166,6 +167,8 @@ def create_app() -> FastAPI:
     app.include_router(indexing_router)
 
     app.include_router(search_router)
+
+    app.include_router(images_router)
 
     return app
 

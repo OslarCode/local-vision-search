@@ -89,6 +89,11 @@ known-first-party = [
     "local_image_search"
 ]
 
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = [
+    "fastapi.Depends"
+]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true

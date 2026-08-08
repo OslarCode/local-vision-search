@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 from uuid import UUID
 
 from pydantic import Field
 
 from local_image_search.contracts.schemas import (
     ApiModel,
+    ImageDimensions,
     IndexedFolder,
     IndexingProgress,
     IndexingState,
@@ -42,7 +44,17 @@ class CancelIndexingResponse(ApiModel):
 
 class EngineHealthResponse(ApiModel):
     status: str = Field(pattern="^(ok|degraded|error)$")
+
     version: str
     model_loaded: bool
     vector_count: int
     database_ready: bool
+
+
+class QueryImagePreviewRequest(ApiModel):
+    image_path: Path
+
+
+class QueryImagePreviewResponse(ApiModel):
+    data_url: str
+    dimensions: ImageDimensions

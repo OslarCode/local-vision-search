@@ -100,9 +100,8 @@ class ImageScanner:
         path = Path(entry.path)
 
         try:
-            if entry.is_symlink():
-                if not self._follow_symlinks:
-                    return
+            if entry.is_symlink() and not self._follow_symlinks:
+                return
 
             if entry.is_dir(follow_symlinks=self._follow_symlinks):
                 if self._recursive:

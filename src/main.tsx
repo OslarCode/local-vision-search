@@ -1,19 +1,23 @@
 import { StrictMode } from "react";
+
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
+
+import { AppStateProvider } from "./state/app-state";
+
 import "./styles.css";
 
 const rootElement = document.getElementById("root");
 
 if (rootElement === null) {
-  throw new Error(
-    'No se encontró el elemento raíz "#root" necesario para iniciar React.',
-  );
+  throw new Error('No se encontró el elemento raíz "#root".');
 }
 
 createRoot(rootElement).render(
   <StrictMode>
-    <App />
+    <AppStateProvider>
+      <App />
+    </AppStateProvider>
   </StrictMode>,
 );

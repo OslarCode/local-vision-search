@@ -24,7 +24,6 @@ from local_image_search.indexing.duplicate_detector import (
     calculate_sha256,
 )
 from local_image_search.indexing.image_scanner import (
-    DiscoveredImage,
     ImageScanner,
 )
 from local_image_search.indexing.metadata_extractor import (
@@ -261,7 +260,7 @@ class ImageIngestionCoordinator:
         path: Path,
         folder_id: UUID,
         force_reindex: bool,
-        counters: "_Counters",
+        counters: _Counters,
         failures: list[IndexingFailure],
         counter_lock: asyncio.Lock,
     ) -> None:
@@ -414,7 +413,7 @@ class ImageIngestionCoordinator:
         path: Path,
         code: ErrorCode,
         message: str,
-        counters: "_Counters",
+        counters: _Counters,
         failures: list[IndexingFailure],
         counter_lock: asyncio.Lock,
     ) -> None:
@@ -438,7 +437,7 @@ class ImageIngestionCoordinator:
         job_id: UUID,
         folder_id: UUID,
         state: IndexingState,
-        counters: "_Counters",
+        counters: _Counters,
         current_path: Path | None,
         started_at: datetime,
     ) -> None:

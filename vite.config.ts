@@ -11,14 +11,18 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
+
     host: host ?? "127.0.0.1",
-    hmr: host
-      ? {
-          protocol: "ws",
-          host,
-          port: 1421,
-        }
-      : undefined,
+
+    hmr:
+      host !== undefined
+        ? {
+            protocol: "ws",
+            host,
+            port: 1421,
+          }
+        : true,
+
     watch: {
       ignored: ["**/src-tauri/**", "**/engine/**"],
     },

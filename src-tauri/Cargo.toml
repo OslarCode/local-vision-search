@@ -21,6 +21,8 @@ tauri-build = {
 }
 
 [dependencies]
+base64 = "0.22"
+
 serde = {
     version = "1",
     features = ["derive"]
@@ -34,3 +36,16 @@ tauri = {
 }
 
 tauri-plugin-dialog = "2"
+
+reqwest = {
+    version = "0.12",
+    default-features = false,
+    features = [
+        "json",
+        "rustls-tls"
+    ]
+}
+
+dotenvy = "0.15"
+
+thiserror = "2"
