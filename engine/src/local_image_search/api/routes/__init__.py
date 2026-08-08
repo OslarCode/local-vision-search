@@ -1,0 +1,19 @@
+from .folders import (
+    router as folders_router,
+)
+from .health import (
+    router as health_router,
+)
+from .indexing import (
+    router as indexing_router,
+)
+from .search import (
+    router as search_router,
+)
+
+__all__ = [
+    "folders_router",
+    "health_router",
+    "indexing_router",
+    "search_router",
+]

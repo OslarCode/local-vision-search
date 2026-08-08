@@ -6,6 +6,10 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image, ImageOps
 
+from local_image_search.contracts.schemas import (
+    CropRegion,
+)
+
 CLIP_IMAGE_SIZE = 224
 
 CLIP_MEAN = np.asarray(
@@ -34,10 +38,18 @@ class ClipImagePreprocessor:
     def preprocess(
         self,
         path: Path,
+        *,
+        crop: CropRegion | None = None,
     ) -> FloatArray:
         try:
             with Image.open(path) as source:
                 image = ImageOps.exif_transpose(source).convert("RGB")
+
+                if crop is not None:
+                    image = self._apply_crop(
+                        image,
+                        crop,
+                    )
 
                 processed = self._resize_and_crop(image)
 
@@ -61,6 +73,33 @@ class ClipImagePreprocessor:
         return np.ascontiguousarray(
             array,
             dtype=np.float32,
+        )
+
+    @staticmethod
+    def _apply_crop(
+        image: Image.Image,
+        crop: CropRegion,
+    ) -> Image.Image:
+        image_width, image_height = image.size
+
+        right = crop.x + crop.width
+        bottom = crop.y + crop.height
+
+        if (
+            crop.x >= image_width
+            or crop.y >= image_height
+            or right > image_width
+            or bottom > image_height
+        ):
+            raise ValueError("La región de recorte queda fuera de los límites de la imagen.")
+
+        return image.crop(
+            (
+                crop.x,
+                crop.y,
+                right,
+                bottom,
+            )
         )
 
     @staticmethod

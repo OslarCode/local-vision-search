@@ -16,9 +16,7 @@ from local_image_search.database import (
 )
 class ImageEmbeddingCandidate:
     image_id: UUID
-
     absolute_path: Path
-
     vector_id: int | None
 
 
@@ -41,22 +39,19 @@ class EmbeddingRepository:
         async with self._database.connect() as connection:
             cursor = await connection.execute(
                 """
-                    SELECT
-                        id,
-                        absolute_path,
-                        vector_id
-                    FROM images
-                    WHERE status = 'valid'
-                      AND (
-                        embedding_version
-                            IS NULL
-                        OR embedding_version
-                            != ?
-                      )
-                    ORDER BY
-                        discovered_at ASC
-                    LIMIT ?
-                    """,
+                SELECT
+                    id,
+                    absolute_path,
+                    vector_id
+                FROM images
+                WHERE status = 'valid'
+                  AND (
+                    embedding_version IS NULL
+                    OR embedding_version != ?
+                  )
+                ORDER BY discovered_at ASC
+                LIMIT ?
+                """,
                 (
                     embedding_version,
                     limit,
@@ -84,12 +79,12 @@ class EmbeddingRepository:
         async with self._database.connect() as connection:
             cursor = await connection.execute(
                 """
-                    SELECT COALESCE(
-                        MAX(vector_id),
-                        0
-                    ) AS maximum
-                    FROM images
-                    """
+                SELECT COALESCE(
+                    MAX(vector_id),
+                    0
+                ) AS maximum
+                FROM images
+                """
             )
 
             row = await cursor.fetchone()
@@ -103,6 +98,25 @@ class EmbeddingRepository:
             )
         )
 
+    async def vector_ids_for_folder(
+        self,
+        folder_id: UUID,
+    ) -> list[int]:
+        async with self._database.connect() as connection:
+            cursor = await connection.execute(
+                """
+                SELECT vector_id
+                FROM images
+                WHERE folder_id = ?
+                  AND vector_id IS NOT NULL
+                """,
+                (str(folder_id),),
+            )
+
+            rows = await cursor.fetchall()
+
+        return [int(row["vector_id"]) for row in rows]
+
     async def mark_indexed(
         self,
         *,
@@ -115,15 +129,15 @@ class EmbeddingRepository:
         async with self._database.connect() as connection:
             cursor = await connection.execute(
                 """
-                    UPDATE images
-                    SET
-                        vector_id = ?,
-                        embedding_version = ?,
-                        indexed_at = ?,
-                        status = 'indexed',
-                        updated_at = ?
-                    WHERE id = ?
-                    """,
+                UPDATE images
+                SET
+                    vector_id = ?,
+                    embedding_version = ?,
+                    indexed_at = ?,
+                    status = 'indexed',
+                    updated_at = ?
+                WHERE id = ?
+                """,
                 (
                     vector_id,
                     embedding_version,

@@ -5,6 +5,9 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
+from local_image_search.contracts.schemas import (
+    CropRegion,
+)
 from local_image_search.embeddings.image_preprocessor import (
     ClipImagePreprocessor,
 )
@@ -61,13 +64,13 @@ class ClipEmbeddingEngine:
         self._tokenizer = ClipTextTokenizer(tokenizer_path)
 
         self._image_model = OnnxClipModel(
-            model_path=(image_model_path),
+            model_path=image_model_path,
             provider=provider,
             embedding_dimensions=(embedding_dimensions),
         )
 
         self._text_model = OnnxClipModel(
-            model_path=(text_model_path),
+            model_path=text_model_path,
             provider=provider,
             embedding_dimensions=(embedding_dimensions),
         )
@@ -83,6 +86,33 @@ class ClipEmbeddingEngine:
     @property
     def text_provider(self) -> str:
         return self._text_model.provider
+
+    def embed_image(
+        self,
+        path: Path,
+        *,
+        crop: CropRegion | None = None,
+    ) -> FloatArray:
+        tensor = self._image_preprocessor.preprocess(
+            path,
+            crop=crop,
+        )
+
+        pixel_values = np.expand_dims(
+            tensor,
+            axis=0,
+        ).astype(
+            np.float32,
+            copy=False,
+        )
+
+        embeddings = self._image_model.run(
+            {
+                "pixel_values": (pixel_values),
+            }
+        )
+
+        return normalize_embeddings(embeddings)
 
     def embed_images(
         self,

@@ -1,5 +1,7 @@
 [build-system]
-requires = ["hatchling>=1.27,<2"]
+requires = [
+    "hatchling>=1.27,<2"
+]
 build-backend = "hatchling.build"
 
 [project]
@@ -99,10 +101,3 @@ pretty = true
 plugins = [
     "pydantic.mypy"
 ]
-
-[[tool.mypy.overrides]]
-module = [
-    "faiss",
-    "psutil"
-]
-ignore_missing_imports = true

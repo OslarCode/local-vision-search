@@ -7,6 +7,8 @@ from pathlib import Path
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+PROJECT_ROOT = Path(__file__).resolve().parents[4]
+
 
 def get_default_data_dir() -> Path:
     xdg_data_home = os.environ.get("XDG_DATA_HOME")
@@ -15,6 +17,22 @@ def get_default_data_dir() -> Path:
         return Path(xdg_data_home).expanduser() / "local-vision-search"
 
     return Path.home() / ".local" / "share" / "local-vision-search"
+
+
+def get_default_model_dir() -> Path:
+    return PROJECT_ROOT / "resources" / "models" / "clip-vit-b32"
+
+
+def get_default_image_model_path() -> Path:
+    return get_default_model_dir() / "vision_model_quantized.onnx"
+
+
+def get_default_text_model_path() -> Path:
+    return get_default_model_dir() / "text_model_quantized.onnx"
+
+
+def get_default_tokenizer_path() -> Path:
+    return get_default_model_dir() / "tokenizer.json"
 
 
 class EngineSettings(BaseSettings):
@@ -29,6 +47,16 @@ class EngineSettings(BaseSettings):
     env: str = "development"
 
     log_level: str = "INFO"
+
+    host: str = "127.0.0.1"
+
+    port: int = Field(
+        default=8765,
+        ge=1,
+        le=65535,
+    )
+
+    api_token: str | None = None
 
     data_dir: Path = Field(default_factory=get_default_data_dir)
 
@@ -62,13 +90,13 @@ class EngineSettings(BaseSettings):
 
     model_version: str = "clip-vit-base-patch32-quantized-v1"
 
-    model_dir: Path = Path("./resources/models/clip-vit-b32")
+    model_dir: Path = Field(default_factory=get_default_model_dir)
 
-    image_model_path: Path = Path("./resources/models/clip-vit-b32/vision_model_quantized.onnx")
+    image_model_path: Path = Field(default_factory=(get_default_image_model_path))
 
-    text_model_path: Path = Path("./resources/models/clip-vit-b32/text_model_quantized.onnx")
+    text_model_path: Path = Field(default_factory=(get_default_text_model_path))
 
-    tokenizer_path: Path = Path("./resources/models/clip-vit-b32/tokenizer.json")
+    tokenizer_path: Path = Field(default_factory=(get_default_tokenizer_path))
 
     embedding_dimensions: int = Field(
         default=512,
@@ -86,6 +114,24 @@ class EngineSettings(BaseSettings):
     )
 
     vector_index_kind: str = "flat_ip"
+
+    @field_validator("host")
+    @classmethod
+    def validate_host(
+        cls,
+        value: str,
+    ) -> str:
+        normalized = value.strip().lower()
+
+        allowed = {
+            "127.0.0.1",
+            "localhost",
+        }
+
+        if normalized not in allowed:
+            raise ValueError("El engine solamente puede escuchar en 127.0.0.1 o localhost.")
+
+        return normalized
 
     @field_validator("data_dir")
     @classmethod
@@ -124,7 +170,9 @@ class EngineSettings(BaseSettings):
         return value.expanduser().resolve(strict=False)
 
     @property
-    def resolved_database_path(self) -> Path:
+    def resolved_database_path(
+        self,
+    ) -> Path:
         return self.database_path or self.data_dir / "database.sqlite3"
 
     @property
@@ -134,7 +182,9 @@ class EngineSettings(BaseSettings):
         return self.vector_index_path or self.data_dir / "vectors.faiss"
 
     @property
-    def resolved_thumbnail_dir(self) -> Path:
+    def resolved_thumbnail_dir(
+        self,
+    ) -> Path:
         return self.thumbnail_dir or self.data_dir / "thumbnails"
 
     @property
@@ -153,7 +203,9 @@ class EngineSettings(BaseSettings):
         return frozenset(extensions)
 
     @property
-    def resolved_worker_count(self) -> int:
+    def resolved_worker_count(
+        self,
+    ) -> int:
         if self.worker_count > 0:
             return self.worker_count
 

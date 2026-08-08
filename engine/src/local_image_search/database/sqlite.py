@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import aiosqlite
@@ -40,21 +42,33 @@ class Database:
 
             await connection.commit()
 
-    def connect(
+    @asynccontextmanager
+    async def connect(
         self,
-    ) -> aiosqlite.Connection:
-        connection = aiosqlite.connect(
-            self._path,
-            timeout=5.0,
-        )
+    ) -> AsyncIterator[aiosqlite.Connection]:
+        try:
+            async with aiosqlite.connect(
+                self._path,
+                timeout=5.0,
+            ) as connection:
+                connection.row_factory = aiosqlite.Row
 
-        connection.row_factory = aiosqlite.Row
+                await connection.execute("PRAGMA foreign_keys = ON;")
 
-        return _ConfiguredConnection(connection)
+                await connection.execute("PRAGMA journal_mode = WAL;")
+
+                await connection.execute("PRAGMA synchronous = NORMAL;")
+
+                await connection.execute("PRAGMA busy_timeout = 5000;")
+
+                yield connection
+
+        except aiosqlite.Error as exc:
+            raise RuntimeError(f"Error de SQLite en {self._path}: {exc}") from exc
 
     async def _apply_migrations(
         self,
-        connection: (aiosqlite.Connection),
+        connection: aiosqlite.Connection,
     ) -> None:
         cursor = await connection.execute("PRAGMA table_info(images);")
 
@@ -66,8 +80,7 @@ class Database:
             await connection.execute(
                 """
                 ALTER TABLE images
-                ADD COLUMN
-                vector_id INTEGER
+                ADD COLUMN vector_id INTEGER
                 """
             )
 
@@ -79,39 +92,4 @@ class Database:
             ON images(vector_id)
             WHERE vector_id IS NOT NULL
             """
-        )
-
-
-class _ConfiguredConnection:
-    def __init__(
-        self,
-        connection: (aiosqlite.Connection),
-    ) -> None:
-        self._connection = connection
-
-    async def __aenter__(
-        self,
-    ) -> aiosqlite.Connection:
-        connection = await self._connection.__aenter__()
-
-        await connection.execute("PRAGMA foreign_keys = ON;")
-
-        await connection.execute("PRAGMA journal_mode = WAL;")
-
-        await connection.execute("PRAGMA synchronous = NORMAL;")
-
-        await connection.execute("PRAGMA busy_timeout = 5000;")
-
-        return connection
-
-    async def __aexit__(
-        self,
-        exc_type: object,
-        exc_value: object,
-        traceback: object,
-    ) -> None:
-        await self._connection.__aexit__(
-            exc_type,
-            exc_value,
-            traceback,
         )

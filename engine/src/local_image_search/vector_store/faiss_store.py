@@ -104,16 +104,26 @@ class FaissVectorStore:
         self,
         vector_ids: Int64Array,
     ) -> int:
-        ids = np.ascontiguousarray(
+        ids = np.asarray(
             vector_ids,
             dtype=np.int64,
         )
 
         if ids.ndim != 1:
-            raise ValueError("vector_ids debe ser 1D.")
+            raise ValueError("vector_ids debe ser un array 1D.")
+
+        if ids.size == 0:
+            return 0
+
+        ids = np.ascontiguousarray(
+            ids,
+            dtype=np.int64,
+        )
+
+        selector = faiss.IDSelectorBatch(ids)
 
         with self._lock:
-            removed = self._index.remove_ids(ids)
+            removed = self._index.remove_ids(selector)
 
         return int(removed)
 

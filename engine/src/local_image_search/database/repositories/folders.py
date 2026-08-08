@@ -4,17 +4,102 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from local_image_search.contracts.schemas import IndexedFolder
-from local_image_search.database import Database
+import aiosqlite
+
+from local_image_search.contracts.schemas import (
+    IndexedFolder,
+)
+from local_image_search.database import (
+    Database,
+)
 
 
 def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+def _row_to_folder(
+    row: aiosqlite.Row,
+) -> IndexedFolder:
+    return IndexedFolder(
+        id=UUID(str(row["id"])),
+        absolute_path=Path(str(row["absolute_path"])),
+        recursive=bool(row["recursive"]),
+        follow_symlinks=bool(row["follow_symlinks"]),
+        created_at=(datetime.fromisoformat(str(row["created_at"]))),
+        updated_at=(datetime.fromisoformat(str(row["updated_at"]))),
+        last_indexed_at=(
+            datetime.fromisoformat(str(row["last_indexed_at"]))
+            if (row["last_indexed_at"] is not None)
+            else None
+        ),
+        image_count=int(row["image_count"]),
+        active=bool(row["active"]),
+    )
+
+
 class FolderRepository:
-    def __init__(self, database: Database) -> None:
+    def __init__(
+        self,
+        database: Database,
+    ) -> None:
         self._database = database
+
+    async def list_all(
+        self,
+    ) -> list[IndexedFolder]:
+        async with self._database.connect() as connection:
+            cursor = await connection.execute(
+                """
+                    SELECT
+                        id,
+                        absolute_path,
+                        recursive,
+                        follow_symlinks,
+                        created_at,
+                        updated_at,
+                        last_indexed_at,
+                        image_count,
+                        active
+                    FROM indexed_folders
+                    ORDER BY
+                        absolute_path ASC
+                    """
+            )
+
+            rows = await cursor.fetchall()
+
+        return [_row_to_folder(row) for row in rows]
+
+    async def get(
+        self,
+        folder_id: UUID,
+    ) -> IndexedFolder | None:
+        async with self._database.connect() as connection:
+            cursor = await connection.execute(
+                """
+                    SELECT
+                        id,
+                        absolute_path,
+                        recursive,
+                        follow_symlinks,
+                        created_at,
+                        updated_at,
+                        last_indexed_at,
+                        image_count,
+                        active
+                    FROM indexed_folders
+                    WHERE id = ?
+                    """,
+                (str(folder_id),),
+            )
+
+            row = await cursor.fetchone()
+
+        if row is None:
+            return None
+
+        return _row_to_folder(row)
 
     async def upsert(
         self,
@@ -30,19 +115,19 @@ class FolderRepository:
         async with self._database.connect() as connection:
             cursor = await connection.execute(
                 """
-                SELECT
-                    id,
-                    absolute_path,
-                    recursive,
-                    follow_symlinks,
-                    created_at,
-                    updated_at,
-                    last_indexed_at,
-                    image_count,
-                    active
-                FROM indexed_folders
-                WHERE absolute_path = ?
-                """,
+                    SELECT
+                        id,
+                        absolute_path,
+                        recursive,
+                        follow_symlinks,
+                        created_at,
+                        updated_at,
+                        last_indexed_at,
+                        image_count,
+                        active
+                    FROM indexed_folders
+                    WHERE absolute_path = ?
+                    """,
                 (normalized_path,),
             )
 
@@ -53,7 +138,8 @@ class FolderRepository:
 
                 await connection.execute(
                     """
-                    INSERT INTO indexed_folders (
+                    INSERT INTO
+                    indexed_folders (
                         id,
                         absolute_path,
                         recursive,
@@ -64,7 +150,10 @@ class FolderRepository:
                         image_count,
                         active
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, NULL, 0, 1)
+                    VALUES (
+                        ?, ?, ?, ?, ?, ?,
+                        NULL, 0, 1
+                    )
                     """,
                     (
                         str(folder_id),
@@ -82,7 +171,7 @@ class FolderRepository:
                     id=folder_id,
                     absolute_path=Path(normalized_path),
                     recursive=recursive,
-                    follow_symlinks=follow_symlinks,
+                    follow_symlinks=(follow_symlinks),
                     created_at=now,
                     updated_at=now,
                     last_indexed_at=None,
@@ -90,7 +179,7 @@ class FolderRepository:
                     active=True,
                 )
 
-            folder_id = UUID(row["id"])
+            folder_id = UUID(str(row["id"]))
 
             await connection.execute(
                 """
@@ -114,17 +203,17 @@ class FolderRepository:
 
             return IndexedFolder(
                 id=folder_id,
-                absolute_path=Path(row["absolute_path"]),
+                absolute_path=Path(str(row["absolute_path"])),
                 recursive=recursive,
-                follow_symlinks=follow_symlinks,
-                created_at=datetime.fromisoformat(row["created_at"]),
+                follow_symlinks=(follow_symlinks),
+                created_at=(datetime.fromisoformat(str(row["created_at"]))),
                 updated_at=now,
                 last_indexed_at=(
-                    datetime.fromisoformat(row["last_indexed_at"])
-                    if row["last_indexed_at"]
+                    datetime.fromisoformat(str(row["last_indexed_at"]))
+                    if (row["last_indexed_at"] is not None)
                     else None
                 ),
-                image_count=row["image_count"],
+                image_count=int(row["image_count"]),
                 active=True,
             )
 
@@ -137,11 +226,12 @@ class FolderRepository:
         async with self._database.connect() as connection:
             cursor = await connection.execute(
                 """
-                SELECT COUNT(*) AS image_count
-                FROM images
-                WHERE folder_id = ?
-                  AND status != 'deleted'
-                """,
+                    SELECT
+                        COUNT(*) AS image_count
+                    FROM images
+                    WHERE folder_id = ?
+                      AND status != 'deleted'
+                    """,
                 (str(folder_id),),
             )
 
@@ -167,3 +257,21 @@ class FolderRepository:
             )
 
             await connection.commit()
+
+    async def delete(
+        self,
+        folder_id: UUID,
+    ) -> bool:
+        async with self._database.connect() as connection:
+            cursor = await connection.execute(
+                """
+                    DELETE FROM
+                        indexed_folders
+                    WHERE id = ?
+                    """,
+                (str(folder_id),),
+            )
+
+            await connection.commit()
+
+            return cursor.rowcount == 1

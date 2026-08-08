@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import cast
 
 import numpy as np
-import onnxruntime as ort
+import onnxruntime as ort  # type: ignore[import-untyped]
 from numpy.typing import NDArray
 
 FloatArray = NDArray[np.float32]
@@ -47,16 +48,41 @@ class OnnxClipModel:
     def input_names(
         self,
     ) -> tuple[str, ...]:
-        return tuple(item.name for item in self._session.get_inputs())
+        inputs = cast(
+            list[object],
+            self._session.get_inputs(),
+        )
+
+        names: list[str] = []
+
+        for item in inputs:
+            name = getattr(
+                item,
+                "name",
+                None,
+            )
+
+            if not isinstance(
+                name,
+                str,
+            ):
+                raise RuntimeError("ONNX Runtime devolvió una entrada sin nombre válido.")
+
+            names.append(name)
+
+        return tuple(names)
 
     @property
     def provider(self) -> str:
-        providers = self._session.get_providers()
+        providers = cast(
+            list[str],
+            self._session.get_providers(),
+        )
 
         if not providers:
             return "unknown"
 
-        return providers[0]
+        return str(providers[0])
 
     def run(
         self,
@@ -75,13 +101,15 @@ class OnnxClipModel:
             raise RuntimeError("Faltan entradas ONNX requeridas: " + ", ".join(sorted(missing)))
 
         try:
-            outputs = self._session.run(
+            raw_outputs = self._session.run(
                 None,
                 filtered,
             )
 
         except Exception as exc:
             raise RuntimeError(f"Falló la inferencia ONNX: {exc}") from exc
+
+        outputs = [np.asarray(output) for output in raw_outputs]
 
         return self._find_embedding(outputs)
 
@@ -117,7 +145,12 @@ class OnnxClipModel:
     def _resolve_providers(
         provider: str,
     ) -> list[str]:
-        available = set(ort.get_available_providers())
+        available_raw = cast(
+            list[str],
+            ort.get_available_providers(),
+        )
+
+        available = set(available_raw)
 
         normalized = provider.strip().lower()
 
@@ -128,25 +161,27 @@ class OnnxClipModel:
                 "CPUExecutionProvider",
             )
 
-            selected = [item for item in priorities if item in available]
+            selected_providers = [item for item in priorities if item in available]
 
-            if not selected:
+            if not selected_providers:
                 raise RuntimeError("ONNX Runtime no dispone de ningún provider compatible.")
 
-            return selected
+            return selected_providers
 
-        mapping = {
+        mapping: dict[str, str] = {
             "cpu": ("CPUExecutionProvider"),
             "cuda": ("CUDAExecutionProvider"),
             "coreml": ("CoreMLExecutionProvider"),
         }
 
-        selected = mapping.get(normalized)
+        provider_name = mapping.get(normalized)
 
-        if selected is None:
+        if provider_name is None:
             raise ValueError(f"Runtime provider no soportado: {provider}")
 
-        if selected not in available:
-            raise RuntimeError(f"El provider {selected} no está disponible en esta instalación.")
+        if provider_name not in available:
+            raise RuntimeError(
+                f"El provider {provider_name} no está disponible en esta instalación."
+            )
 
-        return [selected]
+        return [provider_name]
