@@ -16,6 +16,10 @@ from local_image_search.api.auth import (
 from local_image_search.api.dependencies import (
     get_application_state,
 )
+from local_image_search.api.jobs import (
+    IndexingJobBusyError,
+    IndexingJobManagerClosedError,
+)
 from local_image_search.api.schemas import (
     CancelIndexingResponse,
     IndexingJobResponse,
@@ -37,8 +41,8 @@ router = APIRouter(
 
 @router.post(
     "",
-    response_model=IndexingJobResponse,
-    status_code=status.HTTP_202_ACCEPTED,
+    response_model=(IndexingJobResponse),
+    status_code=(status.HTTP_202_ACCEPTED),
 )
 async def start_indexing(
     request: IndexFolderRequest,
@@ -52,17 +56,30 @@ async def start_indexing(
     if not folder_path.is_dir():
         raise FileNotFoundError(f"La carpeta no existe: {folder_path}")
 
-    return await state.job_manager.start(
-        folder_path=folder_path,
-        recursive=request.recursive,
-        follow_symlinks=(request.follow_symlinks),
-        force_reindex=(request.force_reindex),
-    )
+    try:
+        return await state.job_manager.start(
+            folder_path=(folder_path),
+            recursive=(request.recursive),
+            follow_symlinks=(request.follow_symlinks),
+            force_reindex=(request.force_reindex),
+        )
+
+    except IndexingJobBusyError as exc:
+        raise HTTPException(
+            status_code=(status.HTTP_409_CONFLICT),
+            detail=str(exc),
+        ) from exc
+
+    except IndexingJobManagerClosedError as exc:
+        raise HTTPException(
+            status_code=(status.HTTP_503_SERVICE_UNAVAILABLE),
+            detail=str(exc),
+        ) from exc
 
 
 @router.get(
     "/{job_id}",
-    response_model=IndexingJobResponse,
+    response_model=(IndexingJobResponse),
 )
 async def get_indexing_job(
     job_id: UUID,
@@ -81,7 +98,7 @@ async def get_indexing_job(
 
 @router.post(
     "/{job_id}/cancel",
-    response_model=CancelIndexingResponse,
+    response_model=(CancelIndexingResponse),
 )
 async def cancel_indexing_job(
     job_id: UUID,

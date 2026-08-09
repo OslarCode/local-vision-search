@@ -17,7 +17,22 @@ from local_image_search.contracts.schemas import (
 from local_image_search.indexing import (
     EmbeddingIndexer,
     ImageIngestionCoordinator,
+    MissingFileReconciler,
 )
+
+TERMINAL_STATES = {
+    JobState.COMPLETED,
+    JobState.CANCELLED,
+    JobState.FAILED,
+}
+
+
+class IndexingJobBusyError(RuntimeError):
+    pass
+
+
+class IndexingJobManagerClosedError(RuntimeError):
+    pass
 
 
 @dataclass(slots=True)
@@ -39,11 +54,15 @@ class IndexingJobManager:
     def __init__(
         self,
         *,
-        coordinator: (ImageIngestionCoordinator),
-        embedding_indexer: (EmbeddingIndexer),
+        coordinator: ImageIngestionCoordinator,
+        embedding_indexer: EmbeddingIndexer,
+        missing_file_reconciler: (MissingFileReconciler | None) = None,
     ) -> None:
         self._coordinator = coordinator
+
         self._embedding_indexer = embedding_indexer
+
+        self._missing_file_reconciler = missing_file_reconciler
 
         self._jobs: dict[
             UUID,
@@ -51,6 +70,10 @@ class IndexingJobManager:
         ] = {}
 
         self._lock = asyncio.Lock()
+
+        self._execution_lock = asyncio.Lock()
+
+        self._accepting_jobs = True
 
     async def start(
         self,
@@ -60,30 +83,36 @@ class IndexingJobManager:
         follow_symlinks: bool,
         force_reindex: bool,
     ) -> IndexingJobResponse:
-        job_id = uuid4()
-
-        record = _JobRecord(
-            job_id=job_id,
-            state=JobState.QUEUED,
-            created_at=datetime.now(UTC),
-            cancel_event=asyncio.Event(),
-        )
-
         async with self._lock:
+            if not self._accepting_jobs:
+                raise (IndexingJobManagerClosedError("El gestor de indexación se está cerrando."))
+
+            if self._has_active_job():
+                raise IndexingJobBusyError("Ya existe una indexación en curso.")
+
+            job_id = uuid4()
+
+            record = _JobRecord(
+                job_id=job_id,
+                state=JobState.QUEUED,
+                created_at=(datetime.now(UTC)),
+                cancel_event=(asyncio.Event()),
+            )
+
             self._jobs[job_id] = record
 
-        record.task = asyncio.create_task(
-            self._run(
-                record=record,
-                folder_path=folder_path,
-                recursive=recursive,
-                follow_symlinks=(follow_symlinks),
-                force_reindex=(force_reindex),
-            ),
-            name=(f"indexing-{job_id}"),
-        )
+            record.task = asyncio.create_task(
+                self._run(
+                    record=record,
+                    folder_path=(folder_path),
+                    recursive=recursive,
+                    follow_symlinks=(follow_symlinks),
+                    force_reindex=(force_reindex),
+                ),
+                name=(f"indexing-{job_id}"),
+            )
 
-        return self._to_response(record)
+            return self._to_response(record)
 
     async def get(
         self,
@@ -110,19 +139,19 @@ class IndexingJobManager:
             if record.cancel_event is None:
                 return False
 
-            if record.state in {
-                JobState.COMPLETED,
-                JobState.CANCELLED,
-                JobState.FAILED,
-            }:
+            if record.state in TERMINAL_STATES:
                 return False
 
             record.cancel_event.set()
 
             return True
 
-    async def shutdown(self) -> None:
+    async def shutdown(
+        self,
+    ) -> None:
         async with self._lock:
+            self._accepting_jobs = False
+
             records = list(self._jobs.values())
 
         tasks: list[asyncio.Task[None]] = []
@@ -149,40 +178,73 @@ class IndexingJobManager:
         follow_symlinks: bool,
         force_reindex: bool,
     ) -> None:
-        record.state = JobState.RUNNING
-
-        async def progress_callback(
-            progress: IndexingProgress,
-        ) -> None:
-            record.progress = progress.model_copy(update={"job_id": (record.job_id)})
-
-        try:
-            summary = await self._coordinator.ingest_folder(
-                folder_path,
-                recursive=recursive,
-                follow_symlinks=(follow_symlinks),
-                force_reindex=(force_reindex),
-                progress_callback=(progress_callback),
-                cancel_event=(record.cancel_event),
-            )
-
-            record.summary = summary.model_copy(update={"job_id": (record.job_id)})
-
-            if record.cancel_event is not None and record.cancel_event.is_set():
+        async with self._execution_lock:
+            if self._is_cancelled(record):
                 record.state = JobState.CANCELLED
+
                 return
 
-            await self._embedding_indexer.index_pending()
+            record.state = JobState.RUNNING
 
-            record.state = JobState.COMPLETED
+            async def progress_callback(
+                progress: IndexingProgress,
+            ) -> None:
+                record.progress = progress.model_copy(update={"job_id": record.job_id})
 
-        except asyncio.CancelledError:
-            record.state = JobState.CANCELLED
-            raise
+            try:
+                summary = await self._coordinator.ingest_folder(
+                    folder_path,
+                    recursive=recursive,
+                    follow_symlinks=(follow_symlinks),
+                    force_reindex=(force_reindex),
+                    progress_callback=(progress_callback),
+                    cancel_event=(record.cancel_event),
+                )
 
-        except Exception as exc:
-            record.state = JobState.FAILED
-            record.error = str(exc)
+                record.summary = summary.model_copy(update={"job_id": record.job_id})
+
+                if self._is_cancelled(record):
+                    record.state = JobState.CANCELLED
+
+                    return
+
+                if self._missing_file_reconciler is not None:
+                    await self._missing_file_reconciler.reconcile(summary.folder_id)
+
+                if self._is_cancelled(record):
+                    record.state = JobState.CANCELLED
+
+                    return
+
+                await self._embedding_indexer.index_pending(cancel_event=(record.cancel_event))
+
+                if self._is_cancelled(record):
+                    record.state = JobState.CANCELLED
+
+                    return
+
+                record.state = JobState.COMPLETED
+
+            except asyncio.CancelledError:
+                record.state = JobState.CANCELLED
+
+                raise
+
+            except Exception as exc:
+                record.state = JobState.FAILED
+
+                record.error = str(exc)
+
+    def _has_active_job(
+        self,
+    ) -> bool:
+        return any(record.state not in TERMINAL_STATES for record in self._jobs.values())
+
+    @staticmethod
+    def _is_cancelled(
+        record: _JobRecord,
+    ) -> bool:
+        return record.cancel_event is not None and record.cancel_event.is_set()
 
     @staticmethod
     def _to_response(
@@ -191,7 +253,7 @@ class IndexingJobManager:
         return IndexingJobResponse(
             job_id=record.job_id,
             state=record.state,
-            created_at=record.created_at,
+            created_at=(record.created_at),
             progress=record.progress,
             summary=record.summary,
             error=record.error,

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import secrets
 from collections.abc import (
     AsyncIterator,
@@ -47,12 +48,20 @@ from local_image_search.embeddings import (
 from local_image_search.indexing import (
     EmbeddingIndexer,
     ImageIngestionCoordinator,
+    MissingFileReconciler,
+    MissingFileRepository,
+)
+from local_image_search.integrity import (
+    VectorIndexRecoveryService,
 )
 from local_image_search.search import (
     SearchService,
 )
 from local_image_search.storage import (
     ensure_application_directories,
+)
+from local_image_search.storage.preview import (
+    clear_preview_cache,
 )
 from local_image_search.vector_store import (
     FaissVectorStore,
@@ -85,6 +94,30 @@ async def lifespan(
         embedding_dimensions=(settings.embedding_dimensions),
     )
 
+    recovery_service = VectorIndexRecoveryService(
+        database_path=(settings.resolved_database_path),
+        index_path=(settings.resolved_vector_index_path),
+        dimensions=(settings.embedding_dimensions),
+        embed_image=(embedding_engine.embed_image),
+    )
+
+    recovery_result = await asyncio.to_thread(recovery_service.recover_if_needed)
+
+    if recovery_result.recovered:
+        print("Índice FAISS recuperado automáticamente.")
+
+        print(f"Vectores reconstruidos: {recovery_result.recovered_vectors}")
+
+        if recovery_result.rebuild is not None and recovery_result.rebuild.backup_path is not None:
+            print(f"Backup del índice anterior: {recovery_result.rebuild.backup_path}")
+
+        if recovery_result.skipped_missing_files:
+            print(
+                "Imágenes ausentes omitidas "
+                "durante la recuperación: "
+                f"{len(recovery_result.skipped_missing_files)}"
+            )
+
     vector_store = FaissVectorStore(
         path=(settings.resolved_vector_index_path),
         dimensions=(settings.embedding_dimensions),
@@ -104,6 +137,13 @@ async def lifespan(
         batch_size=(settings.batch_size),
     )
 
+    missing_file_repository = MissingFileRepository(database)
+
+    missing_file_reconciler = MissingFileReconciler(
+        repository=(missing_file_repository),
+        vector_store=(vector_store),
+    )
+
     search_service = SearchService(
         embedding_engine=(embedding_engine),
         vector_store=(vector_store),
@@ -114,6 +154,7 @@ async def lifespan(
     job_manager = IndexingJobManager(
         coordinator=(ingestion_coordinator),
         embedding_indexer=(embedding_indexer),
+        missing_file_reconciler=(missing_file_reconciler),
     )
 
     api_token = settings.api_token or secrets.token_urlsafe(32)
@@ -142,6 +183,8 @@ async def lifespan(
 
     finally:
         await job_manager.shutdown()
+
+        clear_preview_cache()
 
         app.state.engine = None
 

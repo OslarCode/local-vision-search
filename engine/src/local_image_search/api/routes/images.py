@@ -33,7 +33,7 @@ from local_image_search.database.repositories.previews import (
     PreviewRepository,
 )
 from local_image_search.storage.preview import (
-    create_image_preview,
+    get_image_preview,
 )
 
 router = APIRouter(
@@ -96,7 +96,7 @@ async def image_preview(
         )
 
     preview = await asyncio.to_thread(
-        create_image_preview,
+        get_image_preview,
         path,
     )
 
@@ -123,7 +123,7 @@ async def query_image_preview(
     )
 
     preview = await asyncio.to_thread(
-        create_image_preview,
+        get_image_preview,
         path,
     )
 

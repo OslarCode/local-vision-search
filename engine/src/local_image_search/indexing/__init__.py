@@ -14,6 +14,12 @@ from .image_scanner import (
 from .metadata_extractor import (
     ImageMetadataExtractor,
 )
+from .missing_file_reconciler import (
+    MissingFileReconciler,
+    MissingFileReconciliationResult,
+    MissingFileRepository,
+    TrackedImage,
+)
 
 __all__ = [
     "EmbeddingIndexSummary",
@@ -21,5 +27,9 @@ __all__ = [
     "ImageIngestionCoordinator",
     "ImageMetadataExtractor",
     "ImageScanner",
+    "MissingFileReconciler",
+    "MissingFileReconciliationResult",
+    "MissingFileRepository",
+    "TrackedImage",
     "calculate_sha256",
 ]
