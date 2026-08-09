@@ -1,140 +1,215 @@
 # Local Vision Search
 
-Local Vision Search es una aplicación de escritorio privada para Linux que permite indexar y buscar imágenes almacenadas localmente mediante similitud visual y búsqueda semántica por texto.
+**Private, local-first semantic image search for Linux.**
 
-La aplicación funciona íntegramente en el equipo del usuario. Las imágenes utilizadas para indexación y búsqueda no se envían a motores de búsqueda externos ni a servicios de inteligencia artificial remotos.
+Local Vision Search is a desktop application for indexing and searching image collections directly on your computer using visual similarity and natural-language queries.
 
-## Características
+It combines **Tauri**, **CLIP**, **ONNX Runtime**, **FAISS** and **SQLite** to provide semantic image search without uploading your image collection or search queries to external AI or image-search services.
 
-- Indexación recursiva de carpetas locales.
-- Búsqueda de imágenes visualmente similares.
-- Búsqueda semántica mediante texto.
-- Búsqueda utilizando una imagen como consulta.
-- Generación local de embeddings con CLIP.
-- Inferencia local mediante ONNX Runtime.
-- Índice vectorial FAISS.
-- Persistencia de metadatos mediante SQLite.
-- Detección de imágenes duplicadas mediante SHA-256.
-- Gestión de imágenes modificadas y eliminadas.
-- Recuperación automática de índices FAISS dañados o desaparecidos.
-- Caché local de previews.
-- Cancelación segura de trabajos de indexación.
-- Ejecución del engine como sidecar gestionado por Tauri.
-- API expuesta únicamente sobre loopback.
-- Token local generado para autenticar la comunicación entre frontend y engine.
-- Aplicación de escritorio instalable mediante RPM.
+> Local processing. Local storage. No cloud required.
 
-## Arquitectura
+## Features
 
-```text
-┌──────────────────────────────────────────┐
-│             Tauri Desktop UI             │
-│          TypeScript + HTML + CSS         │
-└───────────────────┬──────────────────────┘
-                    │
-                    │ HTTP local autenticado
-                    ▼
-┌──────────────────────────────────────────┐
-│             Python Engine                │
-│               FastAPI                    │
-├──────────────────────────────────────────┤
-│ Indexación                               │
-│ CLIP / ONNX Runtime                      │
-│ Búsqueda semántica                       │
-│ Gestión de previews                      │
-│ Recuperación e integridad                │
-└───────────────┬───────────┬──────────────┘
-                │           │
-                ▼           ▼
-             SQLite       FAISS
-```
+- Search images using natural-language descriptions.
+- Find visually similar images using another image as the query.
+- Recursively index local directories.
+- Generate CLIP embeddings entirely on-device.
+- Perform vector similarity searches using FAISS.
+- Store image metadata locally using SQLite.
+- Detect duplicate images using SHA-256.
+- Detect and reconcile modified or deleted files.
+- Automatically recover missing or corrupted vector indexes.
+- Generate and cache local image previews.
+- Cancel indexing operations safely.
+- Run the Python engine as a Tauri-managed sidecar.
+- Restrict the internal API to the local loopback interface.
+- Authenticate communication between the desktop application and engine using a per-session token.
 
-## Stack tecnológico
+## Privacy by design
 
-### Desktop
+Local Vision Search was designed around a local-first architecture.
 
-- Tauri 2
-- Rust
-- TypeScript
-- Vite
-- HTML5
-- CSS
+Your original images are not uploaded to Google, Yandex, Bing, OpenAI, Hugging Face or other external image-search or AI services.
 
-### Engine
+Image embeddings, text embeddings, metadata and vector indexes are generated and stored locally.
 
-- Python 3.12
-- FastAPI
-- Uvicorn
-- ONNX Runtime
-- FAISS
-- NumPy
-- Pillow
-- SQLite / aiosqlite
-
-### Calidad
-
-- pytest
-- mypy
-- Ruff
-- Cargo Clippy
-- TypeScript compiler
-
-## Privacidad
-
-Local Vision Search está diseñado siguiendo un modelo local-first.
-
-El engine escucha exclusivamente sobre una dirección loopback:
+The internal engine listens exclusively on:
 
 ```text
 127.0.0.1
 ```
 
-No debe exponerse mediante:
+and requests between the Tauri application and the Python engine require a locally generated authentication token.
+
+Local Vision Search `0.1.0` does **not** perform reverse-image searches across the public Internet.
+
+## How it works
 
 ```text
-0.0.0.0
+                     Local Vision Search
+
+┌──────────────────────────────────────────────────────┐
+│                  Tauri Desktop UI                    │
+│             TypeScript · HTML · CSS                  │
+└─────────────────────────┬────────────────────────────┘
+                          │
+                          │ Authenticated local HTTP
+                          ▼
+┌──────────────────────────────────────────────────────┐
+│                    Python Engine                     │
+│                       FastAPI                        │
+├──────────────────────────────────────────────────────┤
+│                                                      │
+│  Image ingestion      CLIP embeddings                │
+│  Semantic search      Preview generation             │
+│  Index recovery       File reconciliation            │
+│                                                      │
+└──────────────────┬───────────────────┬───────────────┘
+                   │                   │
+                   ▼                   ▼
+                SQLite              FAISS
+              Metadata           Vector index
 ```
 
-La aplicación utiliza un token local aleatorio para proteger las llamadas entre Tauri y el engine.
+The desktop application manages the lifecycle of the local Python engine.
 
-Las imágenes indexadas, los embeddings, los metadatos y el índice vectorial permanecen en el ordenador del usuario.
+Images are scanned and processed locally. CLIP generates normalized embeddings through ONNX Runtime, FAISS performs vector similarity searches, and SQLite maintains persistent metadata and the relationship between indexed images and vector IDs.
 
-La versión base no realiza búsquedas inversas sobre Internet.
+For implementation details, see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-## Almacenamiento
+## Search modes
 
-En Linux, los datos persistentes de la aplicación se almacenan bajo:
+### Text search
+
+Describe what you are looking for using natural language.
+
+Examples:
+
+```text
+a dog running on the beach
+a red sports car
+mountains covered in snow
+a person standing beside a lake
+```
+
+The text is converted into a CLIP embedding and compared with the vectors generated from your indexed images.
+
+### Image search
+
+Select an image from your computer and use it as the search query.
+
+Local Vision Search generates its embedding and retrieves the most visually similar images from the indexed collection.
+
+The query image remains on your computer.
+
+## Technology
+
+| Layer            | Technology             |
+| ---------------- | ---------------------- |
+| Desktop          | Tauri 2                |
+| Native runtime   | Rust                   |
+| Frontend         | TypeScript, HTML5, CSS |
+| Build tooling    | Vite, pnpm             |
+| Engine           | Python 3.12            |
+| Local API        | FastAPI / Uvicorn      |
+| AI model         | CLIP                   |
+| Inference        | ONNX Runtime           |
+| Vector search    | FAISS                  |
+| Metadata         | SQLite / aiosqlite     |
+| Image processing | Pillow / NumPy         |
+| Python testing   | pytest                 |
+| Python linting   | Ruff                   |
+| Python typing    | mypy                   |
+| Rust validation  | Cargo / Clippy         |
+
+## Data storage
+
+On Linux, application data is stored under:
 
 ```text
 ~/.local/share/com.localvisionsearch.app
 ```
 
-Entre otros elementos pueden almacenarse:
+The directory can contain data such as:
 
 ```text
 database.sqlite3
 vectors.faiss
 thumbnails/
-cachés de WebKit
+WebKit cache data
 ```
 
-Los archivos originales permanecen en sus carpetas de origen y no son copiados a la base de datos.
+The original images remain in their source directories.
 
-## Desarrollo
+Local Vision Search does not copy your original image collection into its database.
 
-Instalar dependencias JavaScript:
+## Reliability
+
+The application includes mechanisms to maintain consistency between SQLite and FAISS.
+
+The integrity subsystem can detect conditions including:
+
+- missing vector indexes;
+- corrupted FAISS indexes;
+- invalid dimensions;
+- missing vector IDs;
+- orphaned vector IDs;
+- duplicate IDs;
+- inconsistencies between SQLite and FAISS.
+
+Index reconstruction uses temporary files, validation, backups and atomic replacement to reduce the risk of destroying a valid index during recovery.
+
+Deleted and modified source images are also reconciled with the local database and vector index.
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for details.
+
+## Security
+
+The Python engine is intended to be accessible only through the loopback interface:
+
+```text
+127.0.0.1
+```
+
+It must not be exposed directly through:
+
+```text
+0.0.0.0
+```
+
+The desktop application generates a local token used to authenticate protected API requests.
+
+The project is designed to operate without exposing the image collection through a LAN or WAN interface.
+
+Additional security information is available in [`SECURITY.md`](SECURITY.md).
+
+## Development
+
+### Requirements
+
+The development environment requires:
+
+- Node.js
+- pnpm
+- Rust toolchain
+- Python 3.12
+- Tauri system dependencies for Linux
+
+Python dependencies should be installed inside the project's virtual environment rather than globally.
+
+### Install JavaScript dependencies
 
 ```bash
 pnpm install
 ```
 
-Activar el entorno Python:
+### Activate the Python environment
 
 ```bash
 source .venv/bin/activate
 ```
 
-Ejecutar verificaciones del engine:
+### Validate the Python engine
 
 ```bash
 cd engine
@@ -144,14 +219,16 @@ python -m mypy src
 python -m pytest
 ```
 
-Verificar frontend:
+### Validate the frontend
+
+From the project root:
 
 ```bash
 pnpm typecheck
 pnpm build
 ```
 
-Verificar Rust:
+### Validate Rust
 
 ```bash
 cd src-tauri
@@ -160,82 +237,85 @@ cargo check
 cargo clippy --all-targets --all-features -- -D warnings
 ```
 
-## Desarrollo de escritorio
+## Desktop development
 
-Reconstruir el sidecar:
+Build the Python sidecar:
 
 ```bash
 ./scripts/build-sidecar.sh
 ```
 
-Ejecutar la aplicación en desarrollo:
+Start the desktop application:
 
 ```bash
 pnpm dev:desktop
 ```
 
-## Build de producción
+## Production build
 
-Construir el sidecar:
+Build the sidecar first:
 
 ```bash
 ./scripts/build-sidecar.sh
 ```
 
-Generar un RPM:
+Then create the Linux RPM package:
 
 ```bash
 pnpm tauri build --bundles rpm
 ```
 
-El paquete resultante se genera bajo:
+The resulting package is generated under:
 
 ```text
 src-tauri/target/release/bundle/rpm/
 ```
 
-## Estado de la versión base
+## Version 0.1.0
 
-La versión `0.1.0` incluye y ha validado:
+The initial base release has validated:
 
-```text
-Indexación local                  OK
-Búsqueda por texto                OK
-Búsqueda por imagen               OK
-CLIP / ONNX Runtime               OK
-FAISS                             OK
-SQLite                            OK
-Detección de duplicados           OK
-Actualización de imágenes         OK
-Eliminación de imágenes           OK
-Recuperación de FAISS             OK
-Cancelación segura                OK
-Persistencia                      OK
-Sidecar Tauri                     OK
-Build frontend                    OK
-Build Rust                        OK
-Paquete RPM                       OK
-Instalación Fedora                OK
-Apagado sin procesos huérfanos    OK
-```
+| Component                    | Status |
+| ---------------------------- | :----: |
+| Local image indexing         | Passed |
+| Semantic text search         | Passed |
+| Image similarity search      | Passed |
+| CLIP / ONNX inference        | Passed |
+| FAISS vector search          | Passed |
+| SQLite persistence           | Passed |
+| Duplicate detection          | Passed |
+| Modified-image handling      | Passed |
+| Deleted-image reconciliation | Passed |
+| FAISS recovery               | Passed |
+| Safe indexing cancellation   | Passed |
+| Tauri sidecar lifecycle      | Passed |
+| Frontend production build    | Passed |
+| Rust production build        | Passed |
+| Fedora RPM packaging         | Passed |
+| Fedora installation          | Passed |
+| Clean application shutdown   | Passed |
 
-La batería final del engine alcanzó 50 tests satisfactorios.
+The final Python engine test suite for the base release contains **50 passing tests**.
 
-## Limitaciones de la versión 0.1.0
+## Current scope
 
-La búsqueda se realiza únicamente contra las imágenes indexadas localmente.
+Local Vision Search searches only within image collections explicitly indexed by the user.
 
-No se realiza:
+Version `0.1.0` does not provide global Internet reverse-image search and does not integrate with services such as Google Lens, Yandex Images or Bing Visual Search.
 
-```text
-Google Lens
-Yandex Images
-Bing Visual Search
-crawling global de Internet
-```
+This limitation is intentional and preserves the local-first privacy model of the base application.
 
-Una futura versión podría incorporar indexación privada de fuentes web seleccionadas manteniendo las imágenes de consulta dentro del equipo.
+## Documentation
 
-## Licencia
+Technical documentation is maintained separately:
 
-La licencia del proyecto debe definirse explícitamente antes de distribuirlo públicamente como software reutilizable por terceros.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — internal architecture, indexing, FAISS/SQLite consistency, concurrency and shutdown.
+- [`SECURITY.md`](SECURITY.md) — security model, local API protection, data storage and vulnerability reporting.
+
+## License
+
+Copyright © 2026 Óscar Lara.
+
+Source code is publicly visible for inspection, evaluation and educational purposes. Copying, modification, redistribution, commercial use and derivative works are restricted unless expressly permitted by the project's license.
+
+See [`LICENSE`](LICENSE) for the complete terms.
